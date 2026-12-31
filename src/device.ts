@@ -2,6 +2,7 @@ import type { GLAdapter } from "./adpater.js";
 import { GLBuffer } from "./buffer.js";
 import { GLCommandEncoder } from "./commands.js";
 import { GLBindGroup, GLBindGroupLayout } from "./group.js";
+import { GLRenderBundleEncoder } from "./passes.js";
 import { GLPipelineLayout, GLRenderPipeline } from "./pipeline.js";
 import { GLQueue } from "./queue.js";
 import { GLSampler } from "./sampler.js";
@@ -102,7 +103,7 @@ export class GLDevice implements GPUDevice {
     }
     
     createRenderBundleEncoder(descriptor: GPURenderBundleEncoderDescriptor): GPURenderBundleEncoder {
-        return notImplemented("createRenderBundleEncoder")
+        return new GLRenderBundleEncoder(descriptor)
     }
 
     createRenderPipeline(descriptor: GPURenderPipelineDescriptor): GPURenderPipeline {

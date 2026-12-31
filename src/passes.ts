@@ -33,7 +33,7 @@ export class GLRenderPassEncoder implements GPURenderPassEncoder {
 
     readonly label: string = this.descriptor.label
 
-    setPipeline(pipeline: GPUPipelineBase): undefined {
+    setPipeline(pipeline: GPURenderPipeline): undefined {
         this.pipeline = cast(pipeline, GLRenderPipeline)
     }
 
@@ -103,7 +103,9 @@ export class GLRenderPassEncoder implements GPURenderPassEncoder {
     }
 
     executeBundles(bundles: Iterable<GPURenderBundle>): undefined {
-        return notImplemented("executeBundles")
+        for (const bundle of bundles) {
+            cast(bundle, GLRenderBundle).addTo(this)
+        }
     }
 
     insertDebugMarker(markerLabel: string): undefined {
@@ -400,4 +402,104 @@ function inferViewport(descriptor: DefaultedGPURenderPassDescriptor): [number, n
     return minWidth === maxWidth && minHeight === maxHeight
         ? [0, 0, minWidth, minHeight]
         : expect("Attachments of same size")
+}
+
+export class GLRenderBundleEncoder implements GPURenderBundleEncoder {
+
+    private operations: ((pass: GPURenderPassEncoder) => void)[] = []
+
+    constructor(readonly descriptor: GPURenderBundleEncoderDescriptor) {}
+
+    /* vvvvvvvvvvvvvvvv PUBLIC API vvvvvvvvvvvvvvvv */
+
+    readonly __brand = "GPURenderBundleEncoder"
+
+    readonly label = this.descriptor.label ?? "[Unlabeled Render Bundle Encoder]"
+
+    finish(descriptor: GPURenderBundleDescriptor = {}): GPURenderBundle {
+        return new GLRenderBundle(descriptor, this.operations)
+    }
+
+    setBindGroup(
+        index: number, 
+        bindGroup: GPUBindGroup | null | undefined, 
+        dynamicOffsetsData?: Uint32Array | Iterable<GPUBufferDynamicOffset>, 
+        dynamicOffsetsDataStart?: number, 
+        dynamicOffsetsDataLength?: number
+    ): undefined {
+        const start = dynamicOffsetsDataStart ?? 0
+        this.operations.push(pass => dynamicOffsetsData instanceof Uint32Array 
+            ? pass.setBindGroup(index, bindGroup, dynamicOffsetsData, start, dynamicOffsetsDataLength ?? (dynamicOffsetsData.length - start))
+            : pass.setBindGroup(index, bindGroup, dynamicOffsetsData))
+    }
+    
+    setImmediates(rangeOffset: GPUSize32, data: GPUAllowSharedBufferSource, dataOffset?: GPUSize64, dataSize?: GPUSize64): undefined {
+        this.operations.push(pass => pass.setImmediates(rangeOffset, data, dataOffset, dataSize))
+    }
+
+    insertDebugMarker(markerLabel: string): undefined {
+        this.operations.push(pass => pass.insertDebugMarker(markerLabel))
+    }
+
+    popDebugGroup(): undefined {
+        this.operations.push(pass => pass.popDebugGroup())
+    }
+
+    pushDebugGroup(groupLabel: string): undefined {
+        this.operations.push(pass => pass.pushDebugGroup(groupLabel))
+    }
+    
+    draw(vertexCount: number, instanceCount?: number, firstVertex?: number, firstInstance?: number): undefined {
+        this.operations.push(pass => pass.draw(vertexCount, instanceCount, firstVertex, firstInstance))
+    }
+
+    drawIndexed(indexCount: number, instanceCount?: number, firstIndex?: number, baseVertex?: number, firstInstance?: number): undefined {
+        this.operations.push(pass => pass.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance))
+    }
+
+    drawIndexedIndirect(indirectBuffer: GPUBuffer, indirectOffset: GPUSize64): undefined {
+        this.operations.push(pass => pass.drawIndexedIndirect(indirectBuffer, indirectOffset))
+    }
+
+    drawIndirect(indirectBuffer: GPUBuffer, indirectOffset: GPUSize64): undefined {
+        this.operations.push(pass => pass.drawIndirect(indirectBuffer, indirectOffset))
+    }
+
+    setIndexBuffer(buffer: GPUBuffer, indexFormat: GPUIndexFormat, offset?: number, size?: number): undefined {
+        this.operations.push(pass => pass.setIndexBuffer(buffer, indexFormat, offset, size))
+    }
+
+    setPipeline(pipeline: GPURenderPipeline): undefined {
+        this.operations.push(pass => pass.setPipeline(pipeline))
+    }
+
+    setVertexBuffer(slot: number, buffer: GPUBuffer | null | undefined, offset?: number, size?: number): undefined {
+        this.operations.push(pass => pass.setVertexBuffer(slot, buffer, offset, size))
+    }
+
+    /* ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ */
+    
+}
+
+export class GLRenderBundle implements GPURenderBundle {
+
+    constructor(
+        readonly descriptor: GPURenderBundleDescriptor, 
+        private operations: ((pass: GPURenderPassEncoder) => void)[]
+    ) {}
+
+    /* vvvvvvvvvvvvvvvv PUBLIC API vvvvvvvvvvvvvvvv */
+
+    readonly __brand = "GPURenderBundle"
+
+    readonly label = this.descriptor.label ?? "[Unlabeled Render Bundle Encoder]"
+
+    /* ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ */
+    
+    addTo(pass: GPURenderPassEncoder) {
+        for (const operation of this.operations) {
+            operation(pass)
+        }
+    }
+
 }
